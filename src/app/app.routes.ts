@@ -19,9 +19,16 @@ import { ProductDetailComponent } from './components/product-detail/product-deta
 import { SearchComponent } from './components/search/search.component';
 import { ProfileComponent } from './components/profile/profile.component';
 import { NotificationDetailComponent } from './components/notification-detail/notification-detail.component';
+import { ProductListComponent } from './components/product-list/product-list.component';
+import { AboutComponent } from './components/about/about.component';
+import { ContactComponent } from './components/contact/contact.component';
+import { NotFoundComponent } from './components/not-found/not-found.component';
 
 export const appRoutes: Routes = [
   { path: '', component: HomeComponent },
+  { path: 'products', component: ProductListComponent },
+  { path: 'about', component: AboutComponent },
+  { path: 'contact', component: ContactComponent },
   { path: 'checkout', component: CheckoutComponent, canActivate: [authGuard] },
   { path: 'login', component: LoginComponent },
   { path: 'register', component: RegisterComponent },
@@ -43,5 +50,5 @@ export const appRoutes: Routes = [
     ]
   },
   { path: 'invoice/:id', component: InvoicePrintComponent },
-  { path: '**', redirectTo: '' },
+  { path: '**', component: NotFoundComponent }
 ];

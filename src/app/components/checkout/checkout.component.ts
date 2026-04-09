@@ -6,167 +6,444 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Voucher } from '../../models/voucher';
 import { StorageService } from '../../services/storage.service';
+import { ToastService } from '../../services/toast.service';
 
 @Component({
   selector: 'app-checkout',
   standalone: true,
   imports: [CommonModule, FormsModule],
   template: `
-    <div class="p-6 max-w-5xl mx-auto">
-      <h2 class="text-2xl font-semibold mb-4 text-slate-800">Thanh toán</h2>
+    <div class="checkout-page">
+      <div class="breadcrumb">
+        <span>Home</span> / <span class="active">Checkout</span>
+      </div>
 
-      <div *ngIf="cart.items().length === 0" class="text-sm text-slate-500">Giỏ hàng trống.</div>
+      <div class="checkout-container">
+        <!-- Billing Details -->
+        <div class="billing-section">
+          <h2 class="section-title">Billing Details</h2>
 
-      <div *ngIf="cart.items().length > 0" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div class="lg:col-span-2 bg-white p-4 rounded-xl shadow">
-          <!-- Stepper -->
-          <div class="mb-4 flex gap-3 text-sm text-slate-500">
-            <div [class.font-medium]="step()===1">1. Thông tin giao hàng</div>
-            <div>›</div>
-            <div [class.font-medium]="step()===2">2. Phương thức thanh toán</div>
-            <div>›</div>
-            <div [class.font-medium]="step()===3">3. Hoàn tất</div>
-          </div>
-
-          <div *ngIf="step()===1">
-            <!-- Shipping Information Form -->
-            <div class="mb-6 p-4 bg-slate-50 rounded-lg">
-              <h3 class="text-lg font-medium text-slate-800 mb-4">Thông tin giao hàng</h3>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label class="block text-sm font-medium text-slate-700 mb-1">First Name<span class="text-red-500">*</span></label>
-                  <input type="text" [(ngModel)]="firstName" placeholder="Nhập tên" class="w-full px-3 py-2 border rounded-md" required />
-                </div>
-                <div>
-                  <label class="block text-sm font-medium text-slate-700 mb-1">Company Name</label>
-                  <input type="text" [(ngModel)]="companyName" placeholder="Nhập tên công ty (tùy chọn)" class="w-full px-3 py-2 border rounded-md" />
-                </div>
-                <div class="md:col-span-2">
-                  <label class="block text-sm font-medium text-slate-700 mb-1">Street Address<span class="text-red-500">*</span></label>
-                  <input type="text" [(ngModel)]="streetAddress" placeholder="Nhập địa chỉ đường phố" class="w-full px-3 py-2 border rounded-md" required />
-                </div>
-                <div class="md:col-span-2">
-                  <label class="block text-sm font-medium text-slate-700 mb-1">Apartment, floor, etc. (optional)</label>
-                  <input type="text" [(ngModel)]="apartment" placeholder="Nhập số nhà, tầng, phòng (tùy chọn)" class="w-full px-3 py-2 border rounded-md" />
-                </div>
-                <div>
-                  <label class="block text-sm font-medium text-slate-700 mb-1">Town / City<span class="text-red-500">*</span></label>
-                  <input type="text" [(ngModel)]="city" placeholder="Nhập thành phố/quận" class="w-full px-3 py-2 border rounded-md" required />
-                </div>
-                <div>
-                  <label class="block text-sm font-medium text-slate-700 mb-1">Phone Number<span class="text-red-500">*</span></label>
-                  <input type="tel" [(ngModel)]="phone" placeholder="Nhập số điện thoại" class="w-full px-3 py-2 border rounded-md" required />
-                </div>
-                <div class="md:col-span-2">
-                  <label class="block text-sm font-medium text-slate-700 mb-1">Email Address<span class="text-red-500">*</span></label>
-                  <input type="email" [(ngModel)]="email" placeholder="Nhập địa chỉ email" class="w-full px-3 py-2 border rounded-md" required />
-                </div>
+          <form class="billing-form">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="firstName">First Name*</label>
+                <input type="text" id="firstName" [(ngModel)]="firstName" name="firstName" class="form-input" />
               </div>
             </div>
 
-            <ul class="space-y-3 mb-4">
-              <li *ngFor="let it of cart.items()" class="flex justify-between items-center">
-                <div class="flex items-center gap-3">
-                  <img [src]="it.product.image" class="w-12 h-12 object-cover rounded" />
-                  <div>
-                    <div class="font-medium text-slate-800">{{ it.product.name }}</div>
-                    <div class="text-xs text-slate-500">Số lượng: {{ it.quantity }}</div>
-                  </div>
-                </div>
-                <div class="text-right text-slate-800">{{ format(it.product.price * it.quantity) }}</div>
-              </li>
-            </ul>
-
-            <div class="space-y-2 mb-4 text-sm text-slate-700">
-              <div class="flex justify-between"><div>Subtotal</div><div>{{ format(cart.total()) }}</div></div>
-              <div class="flex justify-between"><div>VAT (10%)</div><div>{{ format(cart.vat()) }}</div></div>
-              <div class="flex justify-between font-bold text-slate-800"><div>Tổng (chưa ship)</div><div>{{ format(cart.finalTotal()) }}</div></div>
-            </div>
-
-            <!-- Voucher Section -->
-            <div class="mb-4 p-3 bg-slate-50 rounded-lg">
-              <div class="text-sm font-medium text-slate-700 mb-2">Mã giảm giá (Voucher)</div>
-              <div class="flex gap-2">
-                <input type="text" [(ngModel)]="voucherCode" placeholder="Nhập mã voucher" class="flex-1 px-3 py-2 border rounded-md text-sm" />
-                <button type="button" class="px-4 py-2 bg-indigo-600 text-white rounded-md text-sm" (click)="applyVoucher()">Áp dụng</button>
-              </div>
-              <div *ngIf="appliedVoucher()" class="mt-2 text-sm text-green-600">
-                Đã áp dụng: {{ appliedVoucher()!.code }} - Giảm {{ format(discountAmount()) }}
-              </div>
-              <div *ngIf="voucherError" class="mt-2 text-sm text-red-600">{{ voucherError }}</div>
-            </div>
-
-            <div class="flex gap-2">
-              <button class="bg-indigo-600 text-white px-4 py-2 rounded-md" [disabled]="!isShippingFormValid()" (click)="step.set(2)">Tiếp tục</button>
-              <button class="px-4 py-2 border rounded-md" (click)="cart.clear()">Xóa giỏ hàng</button>
-            </div>
-            <div *ngIf="!isShippingFormValid()" class="mt-2 text-sm text-red-600">
-              Vui lòng điền đầy đủ thông tin giao hàng (các trường có dấu *)
-            </div>
-          </div>
-
-          <div *ngIf="step()===2">
-            <div class="space-y-3 mb-4">
-              <div class="text-sm text-slate-700">Chọn phương thức thanh toán</div>
-              <div class="flex items-center gap-4 mt-2">
-                <label class="flex items-center gap-2"><input type="radio" name="pm" value="cod" [checked]="paymentMethod() === 'cod'" (change)="paymentMethod.set($any($event.target).value)" /> COD - Thanh toán khi nhận hàng</label>
-                <label class="flex items-center gap-2"><input type="radio" name="pm" value="bank" [checked]="paymentMethod() === 'bank'" (change)="paymentMethod.set($any($event.target).value)" /> Chuyển khoản (VietQR)</label>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="companyName">Company Name</label>
+                <input type="text" id="companyName" [(ngModel)]="companyName" name="companyName" class="form-input" />
               </div>
             </div>
 
-            <div class="flex gap-2">
-              <button type="button" class="px-4 py-2 border rounded-md" (click)="step.set(1)">Quay lại</button>
-              <button type="button" class="bg-indigo-600 text-white px-4 py-2 rounded-md" [class.opacity-60]="loading()" [disabled]="loading()" (click)="pay()">
-                <svg *ngIf="loading()" class="animate-spin h-4 w-4 mr-2 inline" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path></svg>
-                <span *ngIf="!loading()">Thanh toán</span>
-                <span *ngIf="loading()">Đang xử lý...</span>
-              </button>
-            </div>
-          </div>
-
-          <div *ngIf="step()===3">
-            <div class="mb-4">
-              <div class="text-sm text-slate-500 mb-2">Tổng cuối cùng (đã VAT):</div>
-              <div class="text-xl font-bold mb-2 text-slate-800">{{ format(finalTotalWithDiscount()) }}</div>
-              <div class="text-sm text-slate-500">Phí ship: {{ format(shippingFee) }}</div>
-              <div class="text-sm text-slate-500" *ngIf="discountAmount() > 0">Giảm giá: -{{ format(discountAmount()) }}</div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="streetAddress">Street Address*</label>
+                <input type="text" id="streetAddress" [(ngModel)]="streetAddress" name="streetAddress" class="form-input" />
+              </div>
             </div>
 
-            <div class="mb-4" *ngIf="paymentMethod() === 'bank'">
-              <div class="text-sm text-slate-700 mb-2">Quét mã VietQR để thanh toán</div>
-              <img [src]="vietQrUrl" alt="VietQR" class="w-64 h-64 object-contain mx-auto" />
-              <div class="text-xs text-slate-500 mt-2 text-center">Sau khi quét QR và thanh toán, nhấn "Hoàn tất" để nhận hóa đơn</div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="apartment">Apartment, floor, etc. (optional)</label>
+                <input type="text" id="apartment" [(ngModel)]="apartment" name="apartment" class="form-input" />
+              </div>
             </div>
 
-            <div class="mb-4" *ngIf="paymentMethod() === 'cod'">
-              <div class="text-sm text-slate-700 mb-2">Bạn đã chọn thanh toán khi nhận hàng (COD).</div>
-              <div class="text-xs text-slate-500">Nhấn "Hoàn tất" để tạo đơn hàng và nhận hóa đơn</div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="city">Town/City*</label>
+                <input type="text" id="city" [(ngModel)]="city" name="city" class="form-input" />
+              </div>
             </div>
 
-            <div class="flex gap-2">
-              <button type="button" class="px-4 py-2 border rounded-md" (click)="step.set(2)">Quay lại</button>
-              <button type="button" class="bg-indigo-600 text-white px-4 py-2 rounded-md" (click)="complete()">
-                <span *ngIf="paymentMethod() === 'cod'">Hoàn tất đơn hàng</span>
-                <span *ngIf="paymentMethod() === 'bank'">Xác nhận đã thanh toán</span>
-              </button>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="phone">Phone Number*</label>
+                <input type="tel" id="phone" [(ngModel)]="phone" name="phone" class="form-input" />
+              </div>
             </div>
-          </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="email">Email Address*</label>
+                <input type="email" id="email" [(ngModel)]="email" name="email" class="form-input" />
+              </div>
+            </div>
+          </form>
         </div>
 
-        <aside class="bg-white p-4 rounded-xl shadow text-sm">
-          <div class="mb-3 font-medium text-slate-800">Tóm tắt đơn hàng</div>
-          <div class="space-y-2 mb-3">
-            <div class="flex justify-between"><div>Subtotal</div><div>{{ format(cart.total()) }}</div></div>
-            <div class="flex justify-between"><div>VAT</div><div>{{ format(cart.vat()) }}</div></div>
-            <div class="flex justify-between font-bold"><div>Tổng</div><div>{{ format(cart.finalTotal()) }}</div></div>
-            <div class="flex justify-between" *ngIf="discountAmount() > 0"><div>Giảm giá</div><div>-{{ format(discountAmount()) }}</div></div>
-            <div class="flex justify-between"><div>Ship</div><div>{{ format(shippingFee) }}</div></div>
-            <div class="flex justify-between font-semibold text-indigo-600"><div>Thanh toán</div><div>{{ format(finalTotalWithDiscount()) }}</div></div>
+        <!-- Order Summary -->
+        <div class="order-section">
+          <div class="order-items">
+            <div *ngFor="let item of cart.items()" class="order-item">
+              <div class="item-info">
+                <img [src]="item.product.image" [alt]="item.product.name" class="item-image" />
+                <div class="item-details">
+                  <h4 class="item-name">{{ item.product.name }}</h4>
+                  <p class="item-quantity">Qty: {{ item.quantity }}</p>
+                </div>
+              </div>
+              <div class="item-price">{{ format(item.product.price * item.quantity) }}</div>
+            </div>
           </div>
-        </aside>
+
+          <div class="order-totals">
+            <div class="total-row">
+              <span>Subtotal:</span>
+              <span>{{ format(cart.total()) }}</span>
+            </div>
+            <div class="total-row">
+              <span>Shipping:</span>
+              <span>{{ format(shippingFee) }}</span>
+            </div>
+            <div class="total-row">
+              <span>Tax:</span>
+              <span>{{ format(cart.vat()) }}</span>
+            </div>
+            <div class="total-row total">
+              <span>Total:</span>
+              <span>{{ format(finalTotalWithDiscount()) }}</span>
+            </div>
+          </div>
+
+          <!-- Payment Method -->
+          <div class="payment-method">
+            <h3 class="payment-title">Payment Method</h3>
+            <div class="payment-options">
+              <label class="payment-option">
+                <input type="radio" name="payment" value="bank" [checked]="paymentMethod() === 'bank'" (change)="paymentMethod.set('bank')" />
+                <span class="checkmark"></span>
+                Bank Transfer
+              </label>
+              <label class="payment-option">
+                <input type="radio" name="payment" value="cod" [checked]="paymentMethod() === 'cod'" (change)="paymentMethod.set('cod')" />
+                <span class="checkmark"></span>
+                Cash on Delivery
+              </label>
+            </div>
+          </div>
+
+          <!-- Voucher Section -->
+          <div class="voucher-section">
+            <div class="voucher-input">
+              <input type="text" [(ngModel)]="voucherCode" placeholder="Enter voucher code" class="voucher-field" />
+              <button type="button" class="apply-voucher-btn" (click)="applyVoucher()">Apply</button>
+            </div>
+            <div *ngIf="appliedVoucher()" class="voucher-applied">
+              Voucher applied: {{ appliedVoucher()!.code }} - {{ format(discountAmount()) }} off
+            </div>
+            <div *ngIf="voucherError" class="voucher-error">{{ voucherError }}</div>
+          </div>
+
+          <button type="button" class="place-order-btn" (click)="pay()">Place Order</button>
+        </div>
       </div>
     </div>
   `,
+  styles: [`
+    .checkout-page {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 80px 20px;
+    }
+
+    .breadcrumb {
+      margin-bottom: 40px;
+      font-size: 14px;
+      color: #666;
+    }
+
+    .breadcrumb .active {
+      color: #2f95f5;
+      font-weight: 500;
+    }
+
+    .checkout-container {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 80px;
+      align-items: start;
+    }
+
+    .billing-section {
+      background: #fff;
+      padding: 40px;
+      border-radius: 6px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+    }
+
+    .section-title {
+      font-size: 36px;
+      font-weight: 500;
+      color: #111;
+      margin: 0 0 32px;
+    }
+
+    .billing-form {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .form-row {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .form-group label {
+      font-size: 16px;
+      font-weight: 500;
+      color: #111;
+    }
+
+    .form-input {
+      padding: 16px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      font-size: 16px;
+      outline: none;
+      transition: border-color 0.3s ease;
+    }
+
+    .form-input:focus {
+      border-color: #2f95f5;
+    }
+
+    .order-section {
+      background: #fff;
+      padding: 32px;
+      border-radius: 6px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+    }
+
+    .order-items {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .order-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 24px;
+      border-bottom: 1px solid #f5f5f5;
+    }
+
+    .order-item:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .item-info {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .item-image {
+      width: 54px;
+      height: 54px;
+      object-fit: cover;
+      border-radius: 6px;
+    }
+
+    .item-details {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .item-name {
+      font-size: 16px;
+      font-weight: 500;
+      color: #111;
+      margin: 0;
+    }
+
+    .item-quantity {
+      font-size: 14px;
+      color: #666;
+      margin: 0;
+    }
+
+    .item-price {
+      font-size: 16px;
+      font-weight: 500;
+      color: #111;
+    }
+
+    .order-totals {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding: 24px 0;
+      border-top: 1px solid #f5f5f5;
+      border-bottom: 1px solid #f5f5f5;
+    }
+
+    .total-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .total-row.total {
+      font-size: 18px;
+      font-weight: 600;
+      color: #2f95f5;
+    }
+
+    .payment-method {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .payment-title {
+      font-size: 20px;
+      font-weight: 500;
+      color: #111;
+      margin: 0;
+    }
+
+    .payment-options {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .payment-option {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+      font-size: 16px;
+      color: #111;
+    }
+
+    .payment-option input[type="radio"] {
+      display: none;
+    }
+
+    .checkmark {
+      width: 20px;
+      height: 20px;
+      border: 2px solid #ddd;
+      border-radius: 50%;
+      position: relative;
+      transition: all 0.3s ease;
+    }
+
+    .payment-option input[type="radio"]:checked + .checkmark {
+      border-color: #2f95f5;
+      background: #2f95f5;
+    }
+
+    .payment-option input[type="radio"]:checked + .checkmark::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 6px;
+      height: 6px;
+      background: #fff;
+      border-radius: 50%;
+    }
+
+    .voucher-section {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .voucher-input {
+      display: flex;
+      gap: 12px;
+    }
+
+    .voucher-field {
+      flex: 1;
+      padding: 12px 16px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .apply-voucher-btn {
+      padding: 12px 24px;
+      background: #000;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+      transition: background 0.3s ease;
+    }
+
+    .apply-voucher-btn:hover {
+      background: #333;
+    }
+
+    .voucher-applied {
+      color: #00aa00;
+      font-size: 14px;
+    }
+
+    .voucher-error {
+      color: #ff4444;
+      font-size: 14px;
+    }
+
+    .place-order-btn {
+      width: 100%;
+      padding: 16px;
+      background: #2f95f5;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-size: 16px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+
+    .place-order-btn:hover {
+      background: #2563eb;
+      transform: translateY(-2px);
+    }
+
+    @media (max-width: 768px) {
+      .checkout-container {
+        grid-template-columns: 1fr;
+        gap: 40px;
+      }
+
+      .billing-section {
+        padding: 24px;
+      }
+
+      .section-title {
+        font-size: 28px;
+      }
+    }
+  `],
+
 })
 export class CheckoutComponent {
   step = signal(1);
@@ -188,7 +465,7 @@ export class CheckoutComponent {
   discountAmount = signal(0);
   voucherError = '';
 
-  constructor(public cart: CartService, private router: Router, private storage: StorageService) {}
+  constructor(public cart: CartService, private router: Router, private storage: StorageService, private toast: ToastService) {}
 
   format(amount: number) {
     return formatVND(amount);
@@ -264,8 +541,40 @@ export class CheckoutComponent {
     return `https://img.vietqr.io/image/970422-123456789-compact.jpg?amount=${amount}&addInfo=${addInfo}`;
   }
 
+  checkStockAvailability(): { available: boolean; message?: string } {
+    const products = this.storage.products();
+    for (const item of this.cart.items()) {
+      const productId = Number(item.product.id);
+      const product = products.find(p => p.id === productId);
+      if (!product) {
+        return { available: false, message: `Sản phẩm ${item.product.name} không tồn tại` };
+      }
+      if (product.stock <= 0) {
+        return { available: false, message: `Sản phẩm ${item.product.name} đã hết hàng` };
+      }
+      if (product.stock < item.quantity) {
+        return { available: false, message: `Sản phẩm ${item.product.name} chỉ còn ${product.stock} sản phẩm trong kho` };
+      }
+    }
+    return { available: true };
+  }
+
   pay() {
-    console.log('pay() called, method=', this.paymentMethod());
+    console.log('Placing order, method=', this.paymentMethod());
+
+    // Validate required fields
+    if (!this.firstName || !this.streetAddress || !this.city || !this.phone || !this.email) {
+      alert('Please fill in all required fields');
+      return;
+    }
+
+    // Check stock availability
+    const stockCheck = this.checkStockAvailability();
+    if (!stockCheck.available) {
+      this.toast.show(stockCheck.message || 'Không thể đặt hàng do hết hàng', 5000);
+      return;
+    }
+
     this.loading.set(true);
 
     // For COD, create invoice immediately
@@ -275,12 +584,10 @@ export class CheckoutComponent {
         this.loading.set(false);
       }, 1000);
     } else {
-      // For bank transfer, just go to step 3
-      setTimeout(() => {
+      // For bank transfer, show QR code (but for demo, just create invoice)
+      setTimeout(async () => {
+        await this.createInvoiceAndRedirect();
         this.loading.set(false);
-        // scroll to top smoothly
-        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch {}
-        this.step.set(3);
       }, 1000);
     }
   }
@@ -360,6 +667,19 @@ export class CheckoutComponent {
         await this.storage.save('ts_vouchers' as any, voucher);
         console.log('Voucher usage updated:', voucher.code);
       }
+
+      // Update product stock
+      const products = this.storage.products();
+      for (const item of this.cart.items()) {
+        const productId = Number(item.product.id);
+        const productIndex = products.findIndex(p => p.id === productId);
+        if (productIndex !== -1) {
+          products[productIndex].stock -= item.quantity;
+          console.log(`Updated stock for ${products[productIndex].name}: ${products[productIndex].stock} remaining`);
+        }
+      }
+      localStorage.setItem('ts_products', JSON.stringify(products));
+      this.storage.products.set(products);
 
       // clear cart and local cart storage
       this.cart.clear();

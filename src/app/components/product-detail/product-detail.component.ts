@@ -16,112 +16,682 @@ import { AuthService } from '../../services/auth.service';
   standalone: true,
   imports: [CommonModule, RouterModule, FormsModule],
   template: `
-    <div class="p-6 max-w-7xl mx-auto">
-      <div *ngIf="product; else notFound" class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <!-- LEFT: media + reviews (col-7) -->
-        <div class="lg:col-span-7 bg-white rounded-xl shadow p-6">
-          <div class="w-full rounded overflow-hidden mb-6">
-            <img [src]="product.image" alt="" class="w-full object-contain bg-gray-50 rounded" style="max-height:720px; width:100%;" />
+    <div class="product-detail-page">
+      <div class="breadcrumb">
+        <span>Account</span> / <span>Gaming</span> / <span class="active">{{ product?.name }}</span>
+      </div>
+
+      <div *ngIf="product; else notFound" class="product-detail-container">
+        <!-- Product Images & Info -->
+        <div class="product-main">
+          <div class="product-gallery">
+            <div class="main-image">
+              <img [src]="product.image" [alt]="product.name" />
+            </div>
+            <div class="thumbnail-images">
+              <img [src]="product.image" [alt]="product.name" class="active" />
+              <img [src]="product.image" [alt]="product.name" />
+              <img [src]="product.image" [alt]="product.name" />
+              <img [src]="product.image" [alt]="product.name" />
+            </div>
           </div>
 
-          <div class="border-t pt-6">
-            <h3 class="font-semibold mb-4 text-slate-800">Đánh giá & Bình luận</h3>
+          <div class="product-info">
+            <h1 class="product-title">{{ product.name }}</h1>
 
-            <div class="mb-6 p-4 bg-gray-50 rounded">
-              <label class="text-sm font-medium">Đánh giá</label>
-              <div class="mt-3">
-                <ng-container *ngIf="currentUser; else anonRate">
-                  <ng-container *ngIf="!userHasRated(currentUser.id); else alreadyRated">
-                    <select [(ngModel)]="newRating" class="border rounded p-2 mr-3">
-                      <option *ngFor="let r of [5,4,3,2,1]" [value]="r">{{r}} ★</option>
-                    </select>
-                  </ng-container>
-                  <ng-template #alreadyRated>
-                    <div class="text-sm text-slate-600">Bạn đã đánh giá: <span class="font-medium">{{ getUserRating(currentUser.id) }}★</span></div>
-                  </ng-template>
-                </ng-container>
-                <ng-template #anonRate>
-                  <div class="text-sm text-slate-500">Đăng nhập để đánh giá</div>
-                </ng-template>
+            <div class="product-rating">
+              <div class="stars">
+                <span *ngFor="let star of [1,2,3,4,5]" class="star" [class.filled]="star <= getAverageRating()">★</span>
               </div>
-              <div class="mt-3">
-                <textarea [(ngModel)]="newComment" rows="6" class="w-full border rounded p-3 resize-y" placeholder="Viết bình luận..."></textarea>
-              </div>
-              <div class="mt-3 text-right">
-                <button class="bg-indigo-600 text-white px-4 py-2 rounded-md w-36" (click)="addComment()">Gửi</button>
-              </div>
+              <span class="rating-count">({{ reviewsCountDisplay }} reviews)</span>
+              <span class="stock-status" [class.in-stock]="product.stock > 0" [class.out-of-stock]="product.stock <= 0">
+                {{ product.stock > 0 ? 'In Stock' : 'Out of Stock' }}
+              </span>
             </div>
 
-            <div class="space-y-4">
-              <div *ngFor="let c of commentsToShow" class="p-4 bg-white rounded shadow-sm border">
-                <div class="flex items-start gap-4">
-                  <img [src]="avatarUrl(c.userId, c.userName)" class="w-12 h-12 rounded-full bg-gray-200 flex-shrink-0" alt="avatar" />
-                  <div class="flex-1">
-                    <div class="flex justify-between items-start">
+            <div class="product-price">{{ format(product.price) }}</div>
+
+            <p class="product-description">{{ product.description }}</p>
+
+            <div class="product-actions">
+              <div class="quantity-selector">
+                <button class="qty-btn" (click)="decreaseQty()" [disabled]="quantity <= 1">-</button>
+                <span class="qty-value">{{ quantity }}</span>
+                <button class="qty-btn" (click)="increaseQty()">+</button>
+              </div>
+              <button class="add-to-cart-btn" (click)="add(product)">Add To Cart</button>
+              <button class="wishlist-btn">♡</button>
+            </div>
+
+            <div class="product-meta">
+              <div class="meta-item">
+                <span class="meta-label">Free Delivery</span>
+                <span class="meta-value">Enter your postal code for Delivery Availability</span>
+              </div>
+              <div class="meta-item">
+                <span class="meta-label">Return Delivery</span>
+                <span class="meta-value">Free 30 Days Delivery Returns. Details</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Product Details Tabs -->
+        <div class="product-details-section">
+          <div class="details-tabs">
+            <button class="tab-btn" [class.active]="activeTab === 'description'" (click)="setActiveTab('description')">Description</button>
+            <button class="tab-btn" [class.active]="activeTab === 'reviews'" (click)="setActiveTab('reviews')">Reviews ({{ reviewsCountDisplay }})</button>
+          </div>
+
+          <div class="tab-content">
+            <div class="description-content" [style.display]="activeTab === 'description' ? 'block' : 'none'">
+              <p>{{ product.description }}</p>
+            </div>
+
+            <div class="reviews-content" [style.display]="activeTab === 'reviews' ? 'block' : 'none'">
+              <div class="review-form">
+                <h3>Write a Review</h3>
+                <div class="rating-input">
+                  <label>Rating:</label>
+                  <select [(ngModel)]="newRating">
+                    <option *ngFor="let r of [5,4,3,2,1]" [value]="r">{{r}} Stars</option>
+                  </select>
+                </div>
+                <textarea [(ngModel)]="newComment" placeholder="Write your review here..." rows="4"></textarea>
+                <button class="submit-review-btn" (click)="addComment()">Submit Review</button>
+              </div>
+
+              <div class="reviews-list">
+                <div *ngFor="let c of commentsToShow" class="review-item">
+                  <div class="review-header">
+                    <div class="reviewer-info">
+                      <img [src]="avatarUrl(c.userId, c.userName)" class="reviewer-avatar" />
                       <div>
-                        <div class="font-medium text-slate-800">{{ c.userName }}</div>
-                        <div class="text-xs text-slate-500">{{ c.rating }} ★ • {{ c.createdAt | date:'short' }} <span *ngIf="c.editedAt">• chỉnh sửa</span></div>
-                      </div>
-                      <div class="flex items-center gap-2 ml-4">
-                        <div *ngIf="c.hidden" class="text-xs text-yellow-600">(Đã ẩn)</div>
-                        <div class="flex gap-2 items-center whitespace-nowrap">
-                          <button *ngIf="isOwner(c)" class="text-sm text-slate-600" (click)="startEdit(c)">Chỉnh sửa</button>
-                          <button *ngIf="isOwner(c)" class="text-sm text-slate-600" (click)="deleteComment(c)">Xóa</button>
-                          <button *ngIf="canToggleHidden(c)" class="text-sm text-slate-600" (click)="toggleHidden(c)">{{ c.hidden ? 'Bỏ ẩn' : 'Ẩn' }}</button>
-                          <button *ngIf="isAdmin()" class="text-sm text-slate-600" (click)="startEdit(c)">Sửa (Admin)</button>
+                        <div class="reviewer-name">{{ c.userName }}</div>
+                        <div class="review-rating">
+                          <span *ngFor="let star of [1,2,3,2,4,5]" class="star" [class.filled]="star <= c.rating">★</span>
                         </div>
                       </div>
                     </div>
-
-                    <div *ngIf="editingId !== c.id" class="text-sm text-slate-700 mt-3">{{ c.comment }}</div>
-
-                    <div *ngIf="editingId === c.id" class="mt-3">
-                      <select [(ngModel)]="editRating" class="border rounded p-2 mb-2">
-                        <option *ngFor="let r of [5,4,3,2,1]" [value]="r">{{r}} ★</option>
-                      </select>
-                      <textarea [(ngModel)]="editText" rows="4" class="w-full border rounded p-2"></textarea>
-                      <div class="flex gap-2 mt-3">
-                        <button class="bg-indigo-600 text-white px-4 py-2 rounded-md" (click)="saveEdit(currentEditingComment)">Lưu</button>
-                        <button class="border px-4 py-2 rounded-md" (click)="cancelEdit()">Hủy</button>
+                    <div class="review-meta">
+                      <div class="review-date">{{ c.createdAt | date:'short' }}</div>
+                      <div class="review-actions" *ngIf="canEdit(c) || canDelete(c) || canToggleHidden(c)">
+                        <button *ngIf="canEdit(c)" class="action-btn" (click)="startEdit(c)">Edit</button>
+                        <button *ngIf="canDelete(c)" class="action-btn danger" (click)="deleteComment(c)">Delete</button>
+                        <button *ngIf="canToggleHidden(c)" class="action-btn" (click)="toggleHidden(c)">{{ c.hidden ? 'Unhide' : 'Hide' }}</button>
                       </div>
                     </div>
                   </div>
+
+                  <div *ngIf="c.hidden" class="hidden-badge">This comment is hidden</div>
+
+                  <div *ngIf="editingId === c.id" class="edit-block">
+                    <div class="rating-input">
+                      <label>Rating:</label>
+                      <select [(ngModel)]="editRating">
+                        <option *ngFor="let r of [5,4,3,2,1]" [value]="r">{{ r }} Stars</option>
+                      </select>
+                    </div>
+                    <textarea [(ngModel)]="editText" rows="3"></textarea>
+                    <div class="edit-actions">
+                      <button class="action-btn" (click)="saveEdit(c)">Save</button>
+                      <button class="action-btn cancel" (click)="cancelEdit()">Cancel</button>
+                    </div>
+                  </div>
+
+                  <p class="review-text" *ngIf="editingId !== c.id">{{ c.comment }}</p>
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- RIGHT: purchase info (col-5) -->
-        <aside class="lg:col-span-5 sticky top-24 bg-white rounded-xl shadow p-6">
-          <div class="mb-4">
-            <h1 class="text-2xl font-bold text-slate-800">{{ product.name }}</h1>
-            <div class="text-sm text-slate-500 mt-1">
-              {{ product.brand }} • {{ product.category }} • <span class="font-medium">{{ averageRatingDisplay }} • {{ reviewsCountDisplay }} đánh giá</span>
+        <!-- Related Products -->
+        <div class="related-products-section">
+          <div class="section-header">
+            <h2>Related Products</h2>
+            <div class="nav-buttons">
+              <button class="nav-btn">←</button>
+              <button class="nav-btn">→</button>
             </div>
           </div>
-
-          <div class="text-3xl font-extrabold text-indigo-600 my-6">{{ format(product.price) }}</div>
-
-          <div class="mb-6">
-            <div class="text-sm text-slate-500 mb-2">Tình trạng</div>
-            <div class="text-sm font-medium text-slate-800">{{ product.stock > 0 ? 'Còn hàng' : 'Hết hàng' }}</div>
+          <div class="related-products-grid">
+            <!-- Related products would go here -->
           </div>
-
-          <div class="flex flex-col gap-3 mb-4">
-            <button class="bg-indigo-600 text-white px-4 py-3 rounded-md w-full text-center" (click)="add(product)">Thêm vào giỏ</button>
-            <button class="border border-slate-200 px-4 py-3 rounded-md w-full text-center" (click)="goBack()">Quay lại</button>
-          </div>
-
-          <div class="text-xs text-slate-500">Giao hàng: từ 2-4 ngày</div>
-        </aside>
+        </div>
       </div>
 
       <ng-template #notFound>
-        <div class="text-center text-slate-300">Sản phẩm không tìm thấy.</div>
+        <div class="not-found-message">Product not found</div>
       </ng-template>
     </div>
   `,
+  styles: [`
+    .product-detail-page {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 80px 20px;
+    }
+
+    .breadcrumb {
+      margin-bottom: 40px;
+      font-size: 14px;
+      color: #666;
+    }
+
+    .breadcrumb .active {
+      color: #2f95f5;
+      font-weight: 500;
+    }
+
+    .product-detail-container {
+      display: flex;
+      flex-direction: column;
+      gap: 80px;
+    }
+
+    .product-main {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 40px;
+      align-items: start;
+    }
+
+    .product-gallery {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .main-image {
+      background: #f5f5f5;
+      border-radius: 6px;
+      overflow: hidden;
+      aspect-ratio: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .main-image img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+    }
+
+    .thumbnail-images {
+      display: flex;
+      gap: 16px;
+    }
+
+    .thumbnail-images img {
+      width: 80px;
+      height: 80px;
+      object-fit: cover;
+      border-radius: 6px;
+      cursor: pointer;
+      opacity: 0.6;
+      transition: opacity 0.3s ease;
+    }
+
+    .thumbnail-images img.active {
+      opacity: 1;
+      border: 2px solid #2f95f5;
+    }
+
+    .product-info {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .product-title {
+      font-size: 24px;
+      font-weight: 600;
+      color: #111;
+      margin: 0;
+    }
+
+    .product-rating {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .stars {
+      display: flex;
+      gap: 4px;
+    }
+
+    .star {
+      color: #ddd;
+      font-size: 16px;
+    }
+
+    .star.filled {
+      color: #ffad33;
+    }
+
+    .rating-count {
+      color: #666;
+      font-size: 14px;
+    }
+
+    .stock-status {
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .stock-status.in-stock {
+      color: #00aa00;
+    }
+
+    .stock-status.out-of-stock {
+      color: #ff4444;
+    }
+
+    .product-price {
+      font-size: 24px;
+      font-weight: 600;
+      color: #2f95f5;
+    }
+
+    .product-description {
+      color: #666;
+      line-height: 1.6;
+    }
+
+    .product-actions {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin: 24px 0;
+    }
+
+    .quantity-selector {
+      display: flex;
+      align-items: center;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+    }
+
+    .qty-btn {
+      width: 40px;
+      height: 40px;
+      border: none;
+      background: #f5f5f5;
+      cursor: pointer;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .qty-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .qty-value {
+      width: 40px;
+      text-align: center;
+      font-weight: 500;
+    }
+
+    .add-to-cart-btn {
+      background: #2f95f5;
+      color: #fff;
+      border: none;
+      padding: 12px 24px;
+      border-radius: 6px;
+      font-size: 16px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.3s ease;
+    }
+
+    .add-to-cart-btn:hover {
+      background: #2563eb;
+    }
+
+    .wishlist-btn {
+      width: 40px;
+      height: 40px;
+      border: 1px solid #ddd;
+      background: #fff;
+      border-radius: 6px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      transition: all 0.3s ease;
+    }
+
+    .wishlist-btn:hover {
+      background: #f5f5f5;
+    }
+
+    .product-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding-top: 24px;
+      border-top: 1px solid #eee;
+    }
+
+    .meta-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .meta-label {
+      font-weight: 500;
+      color: #111;
+    }
+
+    .meta-value {
+      color: #666;
+      font-size: 14px;
+    }
+
+    .product-details-section {
+      border-top: 1px solid #eee;
+      padding-top: 40px;
+    }
+
+    .details-tabs {
+      display: flex;
+      gap: 24px;
+      margin-bottom: 40px;
+    }
+
+    .tab-btn {
+      background: none;
+      border: none;
+      padding: 12px 0;
+      font-size: 16px;
+      font-weight: 500;
+      color: #666;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: all 0.3s ease;
+    }
+
+    .tab-btn.active {
+      color: #2f95f5;
+      border-bottom-color: #2f95f5;
+    }
+
+    .tab-content {
+      color: #666;
+      line-height: 1.6;
+    }
+
+    .specs-list {
+      margin-top: 24px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .spec-item {
+      display: flex;
+      justify-content: space-between;
+      padding: 8px 0;
+      border-bottom: 1px solid #f5f5f5;
+    }
+
+    .spec-label {
+      font-weight: 500;
+      color: #111;
+    }
+
+    .spec-value {
+      color: #666;
+    }
+
+    .review-form {
+      margin-bottom: 40px;
+      padding: 24px;
+      background: #f9f9f9;
+      border-radius: 6px;
+    }
+
+    .review-form h3 {
+      margin: 0 0 16px;
+      color: #111;
+    }
+
+    .rating-input {
+      margin-bottom: 16px;
+    }
+
+    .rating-input label {
+      display: block;
+      margin-bottom: 8px;
+      font-weight: 500;
+    }
+
+    .rating-input select {
+      padding: 8px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+    }
+
+    .review-form textarea {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      margin-bottom: 16px;
+      resize: vertical;
+    }
+
+    .submit-review-btn {
+      background: #2f95f5;
+      color: #fff;
+      border: none;
+      padding: 12px 24px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 500;
+    }
+
+    .reviews-list {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .review-item {
+      padding: 24px;
+      border: 1px solid #eee;
+      border-radius: 6px;
+    }
+
+    .review-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: start;
+      margin-bottom: 16px;
+    }
+
+    .reviewer-info {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .reviewer-avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      object-fit: cover;
+    }
+
+    .reviewer-name {
+      font-weight: 500;
+      color: #111;
+    }
+
+    .review-rating {
+      margin-top: 4px;
+    }
+
+    .review-date {
+      color: #666;
+      font-size: 14px;
+    }
+
+    .review-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: flex-end;
+    }
+
+    .review-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .action-btn {
+      border: 1px solid #d1d5db;
+      background: #fff;
+      color: #111;
+      padding: 6px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .action-btn:hover {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+    }
+
+    .action-btn.danger {
+      border-color: #f87171;
+      color: #b91c1c;
+    }
+
+    .action-btn.cancel {
+      border-color: #cbd5e1;
+      color: #334155;
+    }
+
+    .hidden-badge {
+      display: inline-flex;
+      padding: 6px 10px;
+      background: #f8d7da;
+      color: #842029;
+      border: 1px solid #f5c2c7;
+      border-radius: 999px;
+      font-size: 12px;
+      margin-bottom: 16px;
+    }
+
+    .edit-block {
+      display: grid;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .edit-block textarea {
+      width: 100%;
+      min-height: 100px;
+      padding: 12px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      resize: vertical;
+    }
+
+    .edit-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .review-text {
+      color: #666;
+      line-height: 1.6;
+    }
+
+    .related-products-section {
+      border-top: 1px solid #eee;
+      padding-top: 40px;
+    }
+
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 40px;
+    }
+
+    .section-header h2 {
+      font-size: 24px;
+      font-weight: 600;
+      color: #111;
+      margin: 0;
+    }
+
+    .nav-buttons {
+      display: flex;
+      gap: 8px;
+    }
+
+    .nav-btn {
+      width: 40px;
+      height: 40px;
+      border: 1px solid #ddd;
+      background: #fff;
+      border-radius: 6px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+
+    .related-products-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 20px;
+    }
+
+    .not-found-message {
+      text-align: center;
+      font-size: 18px;
+      color: #666;
+      padding: 80px 0;
+    }
+
+    @media (max-width: 768px) {
+      .product-main {
+        grid-template-columns: 1fr;
+        gap: 32px;
+      }
+
+      .product-detail-page {
+        padding: 40px 20px;
+      }
+
+      .product-detail-container {
+        gap: 40px;
+      }
+
+      .related-products-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+  `]
 })
 export class ProductDetailComponent implements OnInit {
   product: Product | undefined;
@@ -136,6 +706,9 @@ export class ProductDetailComponent implements OnInit {
   editText = '';
   editRating = 5;
   currentEditingComment: ProductComment | null = null;
+
+  quantity = 1;
+  activeTab = 'description';
 
   constructor(
     private route: ActivatedRoute,
@@ -240,6 +813,15 @@ export class ProductDetailComponent implements OnInit {
     return cur && cur.id === c.userId;
   }
 
+  canEdit(c: ProductComment) {
+    const cur = this.auth.currentUser ? this.auth.currentUser() : null;
+    return !!cur && (cur.role === 'ADMIN' || cur.id === c.userId);
+  }
+
+  canDelete(c: ProductComment) {
+    return this.canEdit(c);
+  }
+
   canToggleHidden(c: ProductComment) {
     const cur = this.auth.currentUser ? this.auth.currentUser() : null;
     if (!cur) return false;
@@ -325,9 +907,25 @@ export class ProductDetailComponent implements OnInit {
     return `https://ui-avatars.com/api/?name=${encodeURIComponent(n)}&background=E5E7EB&color=111827&rounded=true&size=128`;
   }
 
-  add(p: Product) { this.cart.add(p, 1); }
+  add(p: Product) { this.cart.add(p, this.quantity); }
 
   format(amount: number) { return formatVND(amount); }
 
-  goBack() { history.back(); }
+  getAverageRating() {
+    return Math.floor(this.averageRating);
+  }
+
+  setActiveTab(tab: string) {
+    this.activeTab = tab;
+  }
+
+  increaseQty() {
+    this.quantity++;
+  }
+
+  decreaseQty() {
+    if (this.quantity > 1) {
+      this.quantity--;
+    }
+  }
 }

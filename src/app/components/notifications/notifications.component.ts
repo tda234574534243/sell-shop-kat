@@ -8,8 +8,8 @@ import { StorageService } from '../../services/storage.service';
   standalone: true,
   imports: [CommonModule, RouterModule],
   template: `
-    <div *ngIf="list.length > 0" class="max-w-7xl mx-auto px-4 mb-4">
-      <div class="space-y-3">
+    <div id="notifications-panel" class="max-w-7xl mx-auto px-4 mb-4">
+      <div *ngIf="list.length > 0; else emptyState" class="space-y-3">
         <div *ngFor="let n of list" class="p-3 rounded-lg flex items-start gap-3" [ngStyle]="{'background': n.color || '#f8fafc', 'color': textColor(n.color)}">
           <div *ngIf="n.imageUrl" class="w-20 h-16 overflow-hidden rounded">
             <img [src]="n.imageUrl" class="w-full h-full object-cover" />
@@ -21,6 +21,9 @@ import { StorageService } from '../../services/storage.service';
           </div>
         </div>
       </div>
+      <ng-template #emptyState>
+        <div class="text-sm text-slate-500 py-4">Chưa có thông báo.</div>
+      </ng-template>
     </div>
   `,
 })
