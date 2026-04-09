@@ -1,6 +1,7 @@
-import { Injectable, signal, computed, effect } from '@angular/core';
+import { Injectable, signal, computed, effect, inject } from '@angular/core';
 import { CartItem } from '../models/cart-item';
 import { Product } from '../models/product';
+import { ToastService } from './toast.service';
 
 @Injectable({
   providedIn: 'root',
@@ -14,10 +15,19 @@ export class CartService {
     this.items().reduce((sum, it) => sum + it.product.price * it.quantity, 0)
   );
 
+  // VAT 10%
+  vat = computed(() => Math.round(this.total() * 0.1));
+
+  // final total (without shipping)
+  finalTotal = computed(() => Math.round(this.total() + this.vat()));
+
   // total quantity
   totalQuantity = computed(() =>
     this.items().reduce((sum, it) => sum + it.quantity, 0)
   );
+
+  // inject toast service lazily
+  private toast = inject(ToastService);
 
   constructor() {
     // load from localStorage
@@ -52,6 +62,14 @@ export class CartService {
     } else {
       this.items.set([...current, { product, quantity: Math.min(quantity, product.stock) }]);
     }
+    // feedback: vibrate if available and show toast
+    try {
+      if (navigator && 'vibrate' in navigator) {
+        // @ts-ignore
+        navigator.vibrate(50);
+      }
+    } catch {}
+    try { this.toast.show(`${product.name} đã được thêm vào giỏ.`); } catch {}
   }
 
   remove(productId: string) {

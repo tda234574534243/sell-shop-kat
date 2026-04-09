@@ -1,5 +1,6 @@
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RouterModule } from '@angular/router';
 import { UiService } from '../../services/ui.service';
 import { CartService } from '../../services/cart.service';
 import { formatVND } from '../../utils/format';
@@ -7,7 +8,7 @@ import { formatVND } from '../../utils/format';
 @Component({
   selector: 'app-cart-sidebar',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, RouterModule],
   template: `
     <aside class="fixed inset-y-0 right-0 w-96 bg-white shadow-lg transform transition-transform z-40"
            [class.translate-x-full]="!ui.cartOpen()">
@@ -19,9 +20,9 @@ import { formatVND } from '../../utils/format';
       </div>
 
       <div class="p-4 h-[calc(100vh-80px)] overflow-y-auto">
-        <div @if="cart.items().length === 0" class="text-sm text-gray-500">Không có sản phẩm trong giỏ.</div>
+        <div *ngIf="cart.items().length === 0" class="text-sm text-gray-500">Không có sản phẩm trong giỏ.</div>
 
-        <div @for="let it of cart.items()" class="flex items-center gap-3 mb-4 border-b pb-3">
+        <div *ngFor="let it of cart.items()" class="flex items-center gap-3 mb-4 border-b pb-3">
           <img [src]="it.product.image" class="w-16 h-12 object-cover rounded" alt="" />
           <div class="flex-1">
             <div class="text-sm font-medium">{{ it.product.name }}</div>
@@ -42,7 +43,7 @@ import { formatVND } from '../../utils/format';
           <div class="font-bold text-lg">{{ format(cart.total()) }}</div>
         </div>
         <div class="flex gap-2">
-          <a routerLink="/checkout" class="btn btn-primary w-full text-center">Thanh toán</a>
+          <a routerLink="/checkout" (click)="ui.closeCart()" class="btn btn-primary w-full text-center">Thanh toán</a>
         </div>
       </div>
     </aside>
