@@ -1,4 +1,5 @@
 import { Injectable, signal, Signal } from '@angular/core';
+import { ImageStorageService } from './image-storage.service';
 import { User } from '../models/user';
 import { Category } from '../models/category';
 import { ProductSQL } from '../models/product-sql';
@@ -34,7 +35,7 @@ export class StorageService {
   vouchers = signal<Voucher[]>([]);
   adminLogs = signal<any[]>([]);
 
-  constructor() {
+  constructor(private imageStore: ImageStorageService) {
     this.initDatabase();
   }
 
@@ -59,7 +60,9 @@ export class StorageService {
     try {
       localStorage.setItem(key, JSON.stringify(data));
     } catch (e) {
-      console.warn('writeKey failed', e);
+      console.error('writeKey failed', e);
+      // rethrow so callers can handle persistence failures (e.g., quota exceeded)
+      throw e;
     }
   }
 
@@ -135,6 +138,8 @@ export class StorageService {
         } catch {}
       } catch (e) { /* ignore */ }
       this.reloadAllSignals();
+      // try migrating existing embedded images into IndexedDB to avoid localStorage quota issues
+      try { this.migrateProductImages().catch(() => {}); } catch {}
       resolve();
     });
   }
@@ -151,6 +156,41 @@ export class StorageService {
     this.notifications.set(this.readKey<any>('ts_notifications'));
     this.vouchers.set(this.readKey<Voucher>('ts_vouchers'));
     this.adminLogs.set(this.readKey<any>('ts_admin_logs'));
+  }
+
+  // migrate embedded data-URL images from ts_products into IndexedDB
+  async migrateProductImages(): Promise<void> {
+    try {
+      const products = this.readKey<any>('ts_products');
+      let changed = false;
+      for (const p of products) {
+        // migrate primary imageUrl if it's a data URL
+        if (p.imageUrl && typeof p.imageUrl === 'string' && p.imageUrl.startsWith('data:')) {
+          try {
+            const id = await this.imageStore.save(p.imageUrl);
+            p.imageUrl = `idb://${id}`;
+            changed = true;
+          } catch (e) { console.warn('migrate imageUrl failed', e); }
+        }
+        // migrate images array entries
+        if (Array.isArray(p.images) && p.images.length) {
+          for (let i = 0; i < p.images.length; i++) {
+            const it = p.images[i];
+            if (typeof it === 'string' && it.startsWith('data:')) {
+              try {
+                const id = await this.imageStore.save(it);
+                p.images[i] = `idb://${id}`;
+                changed = true;
+              } catch (e) { console.warn('migrate images failed', e); }
+            }
+          }
+        }
+      }
+      if (changed) {
+        this.writeKey('ts_products', products);
+        this.reloadSignalForKey('ts_products');
+      }
+    } catch (e) { console.warn('migrateProductImages failed', e); }
   }
 
   // Generic CRUD
@@ -215,6 +255,28 @@ export class StorageService {
     const map = new Map(categories.map(c => [c.id, c]));
     const result = products.map(p => ({ ...p, category: map.get(p.categoryId) || null }));
     return Promise.resolve(result);
+  }
+
+  // synchronous helper to get best selling products by total quantity sold
+  getBestSellingProducts(limit = 8): ProductSQL[] {
+    const products = this.readKey<ProductSQL>('ts_products');
+    const orderDetails = this.readKey<any>('ts_order_details');
+
+    // accumulate sold quantities per productId
+    const map = new Map<number, number>();
+    for (const od of orderDetails) {
+      const pid = od.productId;
+      const qty = od.quantity || 0;
+      map.set(pid, (map.get(pid) || 0) + qty);
+    }
+
+    // attach sold count to each product
+    const productsWithCount = products.map(p => ({ p, sold: map.get(p.id) || 0 }));
+
+    // sort by sold desc then by id
+    productsWithCount.sort((a, b) => b.sold - a.sold || a.p.id - b.p.id);
+
+    return productsWithCount.slice(0, limit).map(x => x.p);
   }
 
   // Auth functions

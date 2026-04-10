@@ -1,8 +1,11 @@
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
-import { computed } from '@angular/core';
+import { computed, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { StorageService } from '../../services/storage.service';
+import { ImageStorageService } from '../../services/image-storage.service';
+import { formatVND } from '../../utils/format';
 
 @Component({
   selector: 'app-product-list',
@@ -34,10 +37,10 @@ import { StorageService } from '../../services/storage.service';
 
           <h4>{{ product.name }}</h4>
 
-          <p class="price-row">
-            <span class="new-price">{{ product.price }}</span>
-            <span class="old-price" *ngIf="product.oldPrice">{{ product.oldPrice }}</span>
-          </p>
+            <p class="price-row">
+              <span class="new-price">{{ format(product.price) }}</span>
+              <span class="old-price" *ngIf="product.oldPrice">{{ format(product.oldPrice) }}</span>
+            </p>
 
           <p class="rating-row">★★★★★ <span>{{ product.rating }}</span></p>
         </div>
@@ -183,16 +186,31 @@ import { StorageService } from '../../services/storage.service';
   `]
 })
 export class ProductListComponent {
-  constructor(private storage: StorageService) {}
+  resolvedImages = signal<Record<number, string>>({});
+
+  constructor(private storage: StorageService, private route: ActivatedRoute, private imageStore: ImageStorageService) {}
+
+  format(amount: number) { return formatVND(amount); }
 
   // Transform ProductSQL to display format
   private transformProduct(product: any) {
     const category = this.storage.categories().find(c => c.id === product.categoryId);
+    const now = Date.now();
+    let activeSalePrice: number | undefined = undefined;
+    if (product.saleEndsAt && new Date(product.saleEndsAt).getTime() > now) {
+      if (product.salePrice && product.salePrice > 0) activeSalePrice = product.salePrice;
+      else if (product.discountType && product.discountValue) {
+        if (product.discountType === 'percent') activeSalePrice = Math.max(0, Math.round(product.price * (1 - (product.discountValue || 0) / 100)));
+        else activeSalePrice = Math.max(0, Math.round(product.price - (product.discountValue || 0)));
+      }
+    }
+
     return {
       id: product.id,
       name: product.name,
-      price: `$${product.price / 1000000 * 100}`, // Convert VND to USD approximation
-      oldPrice: product.price > 1000000 ? `$${(product.price * 1.2) / 1000000 * 100}` : undefined,
+      price: product.price,
+      oldPrice: activeSalePrice && activeSalePrice < product.price ? product.price : undefined,
+      priceEffective: activeSalePrice || product.salePrice || product.price,
       rating: `(${Math.floor(Math.random() * 100) + 20})`,
       image: product.imageUrl || `https://via.placeholder.com/200x150/000000/FFFFFF?text=${encodeURIComponent(product.name)}`,
       description: product.description || '',
@@ -203,6 +221,30 @@ export class ProductListComponent {
     };
   }
 
-  // Computed signal for all products
-  allProducts = computed(() => this.storage.products().map(p => this.transformProduct(p)));
+  // Computed signal for all products (supports optional category filter via query param ?category=Name)
+  allProducts = computed(() => {
+    const raw = this.storage.products();
+    const qp = this.route.snapshot.queryParamMap.get('category');
+    const filtered = qp ? raw.filter(p => {
+      const cat = this.storage.categories().find(c => c.id === p.categoryId);
+      return String(cat?.name || '').toLowerCase() === String(qp).toLowerCase();
+    }) : raw;
+    const mapped = filtered.map(p => this.transformProduct(p));
+    // resolve any idb:// tokens asynchronously and cache them in resolvedImages (signal)
+    const currentCache = this.resolvedImages();
+    for (const mp of mapped) {
+      const img = mp.image;
+      if (typeof img === 'string' && img.startsWith('idb://')) {
+        const id = Number(img.replace('idb://', ''));
+        if (!currentCache[id]) {
+          this.imageStore.get(id).then((data) => {
+            if (data) {
+              this.resolvedImages.update(m => ({ ...m, [id]: data }));
+            }
+          }).catch(() => {});
+        }
+      }
+    }
+    return mapped.map(p => ({ ...p, image: (typeof p.image === 'string' && p.image.startsWith('idb://')) ? (this.resolvedImages()[Number(p.image.replace('idb://',''))] || p.image) : p.image }));
+  });
 }

@@ -6,6 +6,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Voucher } from '../../models/voucher';
 import { StorageService } from '../../services/storage.service';
+import { ImageStorageService } from '../../services/image-storage.service';
 import { ToastService } from '../../services/toast.service';
 
 @Component({
@@ -78,9 +79,9 @@ import { ToastService } from '../../services/toast.service';
         <!-- Order Summary -->
         <div class="order-section">
           <div class="order-items">
-            <div *ngFor="let item of cart.items()" class="order-item">
+                <div *ngFor="let item of cart.items()" class="order-item">
               <div class="item-info">
-                <img [src]="item.product.image" [alt]="item.product.name" class="item-image" />
+                <img [src]="resolveToken(item.product.image) || ''" [alt]="item.product.name" class="item-image" />
                 <div class="item-details">
                   <h4 class="item-name">{{ item.product.name }}</h4>
                   <p class="item-quantity">Qty: {{ item.quantity }}</p>
@@ -464,8 +465,34 @@ export class CheckoutComponent {
   appliedVoucher = signal<Voucher | null>(null);
   discountAmount = signal(0);
   voucherError = '';
+  resolvedImages: Record<number, string> = {};
 
-  constructor(public cart: CartService, private router: Router, private storage: StorageService, private toast: ToastService) {}
+  constructor(public cart: CartService, private router: Router, private storage: StorageService, private toast: ToastService, private imageStore: ImageStorageService) {
+    setInterval(() => this.resolveOrderImages(), 1500);
+  }
+
+  private resolveOrderImages() {
+    try {
+      for (const it of this.cart.items()) {
+        const img = (it.product as any).image || (it.product as any).imageUrl;
+        if (typeof img === 'string' && img.startsWith('idb://')) {
+          const id = Number(String(img).replace('idb://',''));
+          if (id && !this.resolvedImages[id]) this.imageStore.get(id).then(d => { if (d) this.resolvedImages[id] = d; }).catch(() => {});
+        }
+      }
+    } catch (e) {}
+  }
+
+  resolveToken(token: any): string | null {
+    try {
+      if (!token) return null;
+      if (typeof token === 'string' && token.startsWith('idb://')) {
+        const id = Number(String(token).replace('idb://', ''));
+        return this.resolvedImages[id] || null;
+      }
+      return String(token);
+    } catch (e) { return null; }
+  }
 
   format(amount: number) {
     return formatVND(amount);

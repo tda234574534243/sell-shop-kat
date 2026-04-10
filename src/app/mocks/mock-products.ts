@@ -9,6 +9,11 @@ export const MOCK_PRODUCTS: Product[] = [
     category: 'Laptop',
     brand: 'Apple',
     image: 'https://via.placeholder.com/400x300?text=MacBook+Air+15',
+    images: [
+      'https://via.placeholder.com/800x600?text=MacBook+Air+15+Main',
+      'https://via.placeholder.com/800x600?text=MacBook+Air+15+Side',
+      'https://via.placeholder.com/800x600?text=MacBook+Air+15+Open'
+    ],
     stock: 12,
     specs: {
       cpu: 'Apple M2',
@@ -41,6 +46,11 @@ export const MOCK_PRODUCTS: Product[] = [
     category: 'Phone',
     brand: 'Samsung',
     image: 'https://via.placeholder.com/400x300?text=Galaxy+S24+Ultra',
+    images: [
+      'https://via.placeholder.com/800x600?text=Galaxy+S24+Ultra+Main',
+      'https://via.placeholder.com/800x600?text=Galaxy+S24+Ultra+Back',
+      'https://via.placeholder.com/800x600?text=Galaxy+S24+Ultra+Camera'
+    ],
     stock: 20,
     specs: {
       cpu: 'Snapdragon 8 Gen 3',
@@ -57,6 +67,11 @@ export const MOCK_PRODUCTS: Product[] = [
     category: 'Phone',
     brand: 'Apple',
     image: 'https://via.placeholder.com/400x300?text=iPhone+15+Pro',
+    images: [
+      'https://via.placeholder.com/800x600?text=iPhone+15+Pro+Main',
+      'https://via.placeholder.com/800x600?text=iPhone+15+Pro+Back',
+      'https://via.placeholder.com/800x600?text=iPhone+15+Pro+Side'
+    ],
     stock: 15,
     specs: {
       cpu: 'A17 Pro',

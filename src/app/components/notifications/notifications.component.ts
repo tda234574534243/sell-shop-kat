@@ -2,13 +2,14 @@ import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { StorageService } from '../../services/storage.service';
+import { UiService } from '../../services/ui.service';
 
 @Component({
   selector: 'app-notifications',
   standalone: true,
   imports: [CommonModule, RouterModule],
   template: `
-    <div id="notifications-panel" class="max-w-7xl mx-auto px-4 mb-4">
+    <div *ngIf="ui.notificationsOpen()" id="notifications-panel" class="max-w-7xl mx-auto px-4 mb-4">
       <div *ngIf="list.length > 0; else emptyState" class="space-y-3">
         <div *ngFor="let n of list" class="p-3 rounded-lg flex items-start gap-3" [ngStyle]="{'background': n.color || '#f8fafc', 'color': textColor(n.color)}">
           <div *ngIf="n.imageUrl" class="w-20 h-16 overflow-hidden rounded">
@@ -30,7 +31,7 @@ import { StorageService } from '../../services/storage.service';
 export class NotificationsComponent {
   list: any[] = [];
 
-  constructor(private storage: StorageService) {
+  constructor(private storage: StorageService, public ui: UiService) {
     this.reload();
     // subscribe to changes by polling signals (simple) — reload when storage.notifications changes
     // since signals are not directly observable here, poll on interval to pick updates quickly

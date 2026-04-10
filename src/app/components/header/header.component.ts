@@ -5,6 +5,7 @@ import { CartService } from '../../services/cart.service';
 import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
 import { StorageService } from '../../services/storage.service';
+import { FavoritesService } from '../../services/favorites.service';
 
 @Component({
   selector: 'app-header',
@@ -56,11 +57,19 @@ import { StorageService } from '../../services/storage.service';
             </button>
 
             <!-- Notifications -->
-            <button (click)="scrollToNotifications()" class="relative p-2 hover:bg-gray-100 rounded-md transition-colors" aria-label="Notifications">
+            <button (click)="toggleNotifications($event)" class="relative p-2 hover:bg-gray-100 rounded-md transition-colors" aria-label="Notifications">
               <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-gray-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C8.67 6.165 8 7.388 8 8.75v5.408c0 .414-.162.81-.449 1.107L6 17h5m4 0v1a3 3 0 11-6 0v-1m6 0H9" />
               </svg>
               <span class="absolute -top-1 -right-1 bg-red-500 text-white rounded-full text-[10px] px-1.5 min-w-[18px] h-5 flex items-center justify-center" *ngIf="activeNotifs.length > 0">{{ activeNotifs.length }}</span>
+            </button>
+
+            <!-- Favorites -->
+            <button routerLink="/favorites" class="relative p-2 hover:bg-gray-100 rounded-md transition-colors" aria-label="Favorites">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-gray-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 016.364 0L12 7.636l1.318-1.318a4.5 4.5 0 116.364 6.364L12 21.364l-7.682-7.682a4.5 4.5 0 010-6.364z" />
+              </svg>
+              <span class="absolute -top-1 -right-1 bg-red-500 text-white rounded-full text-xs px-1.5 min-w-[18px] h-5 flex items-center justify-center" *ngIf="favCount() > 0">{{ favCount() }}</span>
             </button>
 
             <!-- User Menu -->
@@ -115,6 +124,7 @@ export class HeaderComponent {
     private router: Router,
     public auth: AuthService,
     private storage: StorageService
+    , private favorites: FavoritesService
   ) {}
 
   get activeNotifs() {
@@ -133,6 +143,10 @@ export class HeaderComponent {
         return true;
       });
     } catch (e) { return []; }
+  }
+
+  favCount() {
+    try { return this.favorites.getFavorites().length || 0; } catch { return 0; }
   }
 
   onSearch(value: string) {
@@ -172,5 +186,10 @@ export class HeaderComponent {
     } else {
       this.router.navigate(['/']);
     }
+  }
+
+  toggleNotifications(e?: Event) {
+    if (e) e.stopPropagation();
+    this.ui.toggleNotifications();
   }
 }

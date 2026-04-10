@@ -5,8 +5,10 @@ import { RouterModule } from '@angular/router';
 import { signal, computed } from '@angular/core';
 import { Product } from '../../models/product';
 import { StorageService } from '../../services/storage.service';
+import { ImageStorageService } from '../../services/image-storage.service';
 import { ProductSQL } from '../../models/product-sql';
 import { ProductCardComponent } from '../product-card/product-card.component';
+import { formatVND } from '../../utils/format';
 
 @Component({
   selector: 'app-home',
@@ -31,7 +33,7 @@ import { ProductCardComponent } from '../product-card/product-card.component';
 
               <h1>{{ b.title }}</h1>
 
-              <a href="#">Shop Now <span>→</span></a>
+              <a [routerLink]="b.notifId ? ['/notification', b.notifId] : ['/products']">{{ b.btnText || 'Shop Now' }} <span>→</span></a>
             </div>
 
             <div class="hero-phone-visual">
@@ -66,10 +68,10 @@ import { ProductCardComponent } from '../product-card/product-card.component';
         </div>
 
         <div class="category-grid">
-          <div class="category-box" *ngFor="let category of browseCategories()">
+          <a class="category-box" *ngFor="let category of browseCategories()" [routerLink]="['/products']" [queryParams]="{ category: category.name }">
             <div class="category-icon">{{ category.icon }}</div>
             <div class="category-name">{{ category.name }}</div>
-          </div>
+          </a>
         </div>
       </section>
 
@@ -104,8 +106,8 @@ import { ProductCardComponent } from '../product-card/product-card.component';
             <h4>{{ product.name }}</h4>
 
             <p class="price-row">
-              <span class="new-price">{{ product.price }}</span>
-              <span class="old-price" *ngIf="product.oldPrice">{{ product.oldPrice }}</span>
+              <span class="new-price">{{ format(product.priceEffective || product.price) }}</span>
+              <span class="old-price" *ngIf="product.oldPrice">{{ format(product.oldPrice) }}</span>
             </p>
 
             <p class="rating-row">★★★★★ <span>{{ product.rating }}</span></p>
@@ -120,22 +122,23 @@ import { ProductCardComponent } from '../product-card/product-card.component';
       <section class="promo-banner-section">
         <div class="promo-content">
           <p class="promo-small">Music</p>
-          <h2>Party On The Go</h2>
+          <h2>{{ promoProduct?.name || 'Party On The Go' }}</h2>
 
           <div class="countdown-row">
-            <div class="countdown-circle">05 <span>Days</span></div>
-            <div class="countdown-circle">23 <span>Hours</span></div>
-            <div class="countdown-circle">59 <span>Minutes</span></div>
-            <div class="countdown-circle">35 <span>Seconds</span></div>
+            <div class="countdown-circle">{{ countdown.days }} <span>Days</span></div>
+            <div class="countdown-circle">{{ countdown.hours }} <span>Hours</span></div>
+            <div class="countdown-circle">{{ countdown.minutes }} <span>Minutes</span></div>
+            <div class="countdown-circle">{{ countdown.seconds }} <span>Seconds</span></div>
           </div>
 
-          <button class="buy-now-btn">Buy Now!</button>
+          <button class="buy-now-btn" [routerLink]="promoProduct ? ['/product', promoProduct.id] : ['/products']">Buy Now!</button>
         </div>
 
         <div class="promo-speaker-wrap">
           <div class="promo-speaker-shadow"></div>
           <div class="promo-speaker">
-            <div class="speaker-logo">JBL</div>
+            <img *ngIf="promoProduct?.promoImage || promoProduct?.imageUrl" [src]="promoProduct?.promoImage || promoProduct?.imageUrl" class="w-full h-full object-cover" />
+            <div *ngIf="!promoProduct?.promoImage && !promoProduct?.imageUrl" class="speaker-logo">JBL</div>
           </div>
         </div>
       </section>
@@ -179,7 +182,7 @@ import { ProductCardComponent } from '../product-card/product-card.component';
             <h4>{{ product.name }}</h4>
 
             <p class="price-row">
-              <span class="new-price">{{ product.price }}</span>
+              <span class="new-price">{{ format(product.priceEffective || product.price) }}</span>
             </p>
 
             <p class="rating-row">★★★★★ <span>{{ product.rating }}</span></p>
@@ -1017,22 +1020,79 @@ import { ProductCardComponent } from '../product-card/product-card.component';
 })
 export class HomeComponent {
   currentSlideIndex = 0;
+  resolvedImages = signal<Record<number, string>>({});
 
-  constructor(private storage: StorageService) {
+  format(amount: number) {
+    return formatVND(amount);
+  }
+
+  constructor(private storage: StorageService, private imageStore: ImageStorageService) {
     // Auto slide banner
     setInterval(() => {
       this.currentSlideIndex = (this.currentSlideIndex + 1) % this.banners.length;
     }, 5000);
+    // build banners from notifications when possible
+    const notifs = this.storage.notifications() || [];
+    const promoNotifs = notifs.filter((n: any) => n.isPromo || /iphone|discount|off/i.test(n.title || n.body || ''));
+    if (promoNotifs.length) {
+      this.banners = promoNotifs.map((n: any) => ({ tag: n.tag || 'Promo', title: n.title, btnText: n.btnText || 'Xem', notifId: n.id }));
+    } else {
+      this.banners = [
+        { tag: 'iPhone', title: 'Up to 10%\noff on all iPhones', btnText: 'Shop Now' },
+        { tag: 'Gaming', title: 'Up to 50%\noff on Gaming\nAccessories', btnText: 'Shop Now' }
+      ];
+    }
+
+    // select a promo product for the promo-banner: prefer product with future saleEndsAt or promoImage
+    const sale = this.storage.products().find(p => p.saleEndsAt && new Date(p.saleEndsAt).getTime() > Date.now());
+    if (sale) this.promoProduct = sale;
+    // start countdown updater
+    setInterval(() => this.updateCountdown(), 1000);
+    // periodically attempt to resolve idb:// tokens to data URLs
+    setInterval(() => this.resolveAllTokens(), 2000);
+  }
+
+  promoProduct: any = null;
+
+  // countdown state
+  countdown = { days: '00', hours: '00', minutes: '00', seconds: '00' };
+
+  private updateCountdown() {
+    if (!this.promoProduct || !this.promoProduct.saleEndsAt) return;
+    const t = new Date(this.promoProduct.saleEndsAt).getTime() - Date.now();
+    if (t <= 0) { this.countdown = { days: '00', hours: '00', minutes: '00', seconds: '00' }; return; }
+    const days = Math.floor(t / (1000 * 60 * 60 * 24));
+    const hours = Math.floor((t / (1000 * 60 * 60)) % 24);
+    const minutes = Math.floor((t / (1000 * 60)) % 60);
+    const seconds = Math.floor((t / 1000) % 60);
+    this.countdown = {
+      days: String(days).padStart(2, '0'),
+      hours: String(hours).padStart(2, '0'),
+      minutes: String(minutes).padStart(2, '0'),
+      seconds: String(seconds).padStart(2, '0')
+    };
   }
 
   // Transform ProductSQL to display format
   private transformProduct(product: ProductSQL) {
     const category = this.storage.categories().find(c => c.id === product.categoryId);
+    // compute active sale price
+    const now = Date.now();
+    let activeSalePrice: number | undefined = undefined;
+    if (product.saleEndsAt && new Date(product.saleEndsAt).getTime() > now) {
+      if (product.salePrice && product.salePrice > 0) activeSalePrice = product.salePrice;
+      else if (product.discountType && product.discountValue) {
+        if (product.discountType === 'percent') activeSalePrice = Math.max(0, Math.round(product.price * (1 - (product.discountValue || 0) / 100)));
+        else activeSalePrice = Math.max(0, Math.round(product.price - (product.discountValue || 0)));
+      }
+    }
+
     return {
       id: product.id,
       name: product.name,
-      price: `$${product.price / 1000000 * 100}`, // Convert VND to USD approximation
-      oldPrice: product.price > 1000000 ? `$${(product.price * 1.2) / 1000000 * 100}` : undefined,
+      price: product.price,
+      oldPrice: activeSalePrice && activeSalePrice < product.price ? product.price : undefined,
+      priceEffective: activeSalePrice || product.salePrice || product.price,
       rating: `(${Math.floor(Math.random() * 100) + 20})`,
       image: product.imageUrl || `https://via.placeholder.com/200x150/000000/FFFFFF?text=${encodeURIComponent(product.name)}`,
       description: product.description || '',
@@ -1047,22 +1107,58 @@ export class HomeComponent {
   allProducts = computed(() => this.storage.products().map(p => this.transformProduct(p)));
 
   bestSellingProducts = computed(() => {
-    const products = this.allProducts();
-    // Get first 4 products as "best selling"
-    return products.slice(0, 4);
+    const best = this.storage.getBestSellingProducts(4);
+    const mapped = best.map(p => this.transformProduct(p));
+    const cache = this.resolvedImages();
+    for (const mp of mapped) {
+      const img = mp.image;
+      if (typeof img === 'string' && img.startsWith('idb://')) {
+        const id = Number(String(img).replace('idb://',''));
+        if (!cache[id]) {
+          this.imageStore.get(id).then(d => { if (d) this.resolvedImages.update(m => ({ ...m, [id]: d })); }).catch(() => {});
+        }
+      }
+    }
+    return mapped.map(p => ({ ...p, image: (typeof p.image === 'string' && p.image.startsWith('idb://')) ? (this.resolvedImages()[Number(String(p.image).replace('idb://',''))] || p.image) : p.image }));
   });
 
   exploreProducts = computed(() => {
     const products = this.allProducts();
     // Get next 8 products for explore section
-    return products.slice(4, 12);
+    const mapped = products.slice(4, 12);
+    const cache = this.resolvedImages();
+    for (const mp of mapped) {
+      const img = mp.image;
+      if (typeof img === 'string' && img.startsWith('idb://')) {
+        const id = Number(String(img).replace('idb://',''));
+        if (!cache[id]) {
+          this.imageStore.get(id).then(d => { if (d) this.resolvedImages.update(m => ({ ...m, [id]: d })); }).catch(() => {});
+        }
+      }
+    }
+    return mapped.map(p => ({ ...p, image: (typeof p.image === 'string' && p.image.startsWith('idb://')) ? (this.resolvedImages()[Number(String(p.image).replace('idb://',''))] || p.image) : p.image }));
   });
 
+  private resolveAllTokens() {
+    const raw = this.storage.products();
+    for (const p of raw) {
+      const candidates: string[] = [];
+      if (p.imageUrl && typeof p.imageUrl === 'string' && p.imageUrl.startsWith('idb://')) candidates.push(p.imageUrl as string);
+      if (Array.isArray(p.images)) candidates.push(...p.images.filter((i: any) => typeof i === 'string' && i.startsWith('idb://')));
+      for (const token of candidates) {
+        const id = Number(String(token).replace('idb://',''));
+        if (id && !this.resolvedImages()[id]) {
+          this.imageStore.get(id).then(d => { if (d) this.resolvedImages.update(m => ({ ...m, [id]: d })); }).catch(() => {});
+        }
+      }
+    }
+  }
+
   browseCategories = computed(() => {
-    return this.storage.categories().map(cat => ({
-      icon: this.getCategoryIcon(cat.name),
-      name: cat.name
-    }));
+    const managed = this.storage.categories().map(cat => ({ icon: this.getCategoryIcon(cat.name), name: cat.name }));
+    const curated = this.heroCategories.map(name => managed.find(m => m.name === name) || { icon: this.getCategoryIcon(name), name });
+    const merged = [...curated, ...managed.filter(m => !curated.find(c => c.name === m.name))];
+    return merged;
   });
 
   heroCategories = [
@@ -1077,18 +1173,7 @@ export class HomeComponent {
     'Health & Beauty'
   ];
 
-  banners = [
-    {
-      tag: 'iPhone 14 Series',
-      title: 'Up to 10%\noff on all iPhones',
-      btnText: 'Shop Now'
-    },
-    {
-      tag: 'Gaming Collection',
-      title: 'Up to 50%\noff on Gaming\nAccessories',
-      btnText: 'Shop Now'
-    }
-  ];
+  banners: any[] = [];
 
   services = [
     {

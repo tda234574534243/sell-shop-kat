@@ -1,15 +1,17 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { Product } from '../../models/product';
 import { CartService } from '../../services/cart.service';
 import { StorageService } from '../../services/storage.service';
+import { ImageStorageService } from '../../services/image-storage.service';
 import { ProductSQL } from '../../models/product-sql';
 import { formatVND } from '../../utils/format';
 import { CommentsService } from '../../services/comments.service';
 import { ProductComment } from '../../models/comment';
 import { AuthService } from '../../services/auth.service';
+import { FavoritesService } from '../../services/favorites.service';
 
 @Component({
   selector: 'app-product-detail',
@@ -26,13 +28,14 @@ import { AuthService } from '../../services/auth.service';
         <div class="product-main">
           <div class="product-gallery">
             <div class="main-image">
-              <img [src]="product.image" [alt]="product.name" />
+              <img [src]="getDisplaySrc(selectedImage || product.image)" [alt]="product.name" />
             </div>
             <div class="thumbnail-images">
-              <img [src]="product.image" [alt]="product.name" class="active" />
-              <img [src]="product.image" [alt]="product.name" />
-              <img [src]="product.image" [alt]="product.name" />
-              <img [src]="product.image" [alt]="product.name" />
+                  <img *ngFor="let img of (product.images || [product.image]); let i = index"
+                    [src]="getDisplaySrc(img)"
+                    [alt]="product.name + ' - ' + i"
+                    [class.active]="selectedImage === img || (!selectedImage && i === 0)"
+                    (click)="selectImage(img)" />
             </div>
           </div>
 
@@ -49,7 +52,7 @@ import { AuthService } from '../../services/auth.service';
               </span>
             </div>
 
-            <div class="product-price">{{ format(product.price) }}</div>
+            <div class="product-price">{{ format(product.priceEffective || product.price) }} <span *ngIf="product.oldPrice" class="text-sm text-gray-500 ml-2">{{ format(product.oldPrice) }}</span></div>
 
             <p class="product-description">{{ product.description }}</p>
 
@@ -60,7 +63,8 @@ import { AuthService } from '../../services/auth.service';
                 <button class="qty-btn" (click)="increaseQty()">+</button>
               </div>
               <button class="add-to-cart-btn" (click)="add(product)">Add To Cart</button>
-              <button class="wishlist-btn">♡</button>
+              <button class="wishlist-btn" (click)="toggleFav()">{{ isFav() ? '♥' : '♡' }}</button>
+              <button class="wish-find-btn" (click)="findSimilar()">Tìm sản phẩm tương tự</button>
             </div>
 
             <div class="product-meta">
@@ -695,7 +699,9 @@ import { AuthService } from '../../services/auth.service';
 })
 export class ProductDetailComponent implements OnInit {
   product: Product | undefined;
+  selectedImage: string | null = null;
   productId = '';
+  resolvedImages = signal<Record<number, string>>({});
   comments: ProductComment[] = [];
 
   // form / local state
@@ -714,8 +720,10 @@ export class ProductDetailComponent implements OnInit {
     private route: ActivatedRoute,
     private cart: CartService,
     private storage: StorageService,
+    private imageStore: ImageStorageService,
     private commentsSvc: CommentsService,
-    private auth: AuthService
+    private auth: AuthService,
+    private fav: FavoritesService
   ) {
     const id = this.route.snapshot.paramMap.get('id');
     if (id) {
@@ -723,14 +731,29 @@ export class ProductDetailComponent implements OnInit {
         const list = await this.storage.getProductsWithCategory();
         const found = list.find((p: ProductSQL & { category: any }) => String(p.id) === String(id));
         if (found) {
+          // compute effective sale price
+          const now = Date.now();
+          let activeSalePrice: number | undefined = undefined;
+          if (found.saleEndsAt && new Date(found.saleEndsAt).getTime() > now) {
+            if (found.salePrice && found.salePrice > 0) activeSalePrice = found.salePrice;
+            else if (found.discountType && found.discountValue) {
+              if (found.discountType === 'percent') activeSalePrice = Math.max(0, Math.round(found.price * (1 - (found.discountValue || 0) / 100)));
+              else activeSalePrice = Math.max(0, Math.round(found.price - (found.discountValue || 0)));
+            }
+          }
+
           this.product = {
             id: String(found.id),
             name: found.name,
             price: found.price,
+            // effective price when sale active
+            priceEffective: activeSalePrice || found.salePrice || found.price,
+            oldPrice: activeSalePrice && activeSalePrice < found.price ? found.price : undefined,
             description: found.description || '',
             category: found.category?.name || '',
             brand: found.brand || '',
             image: found.imageUrl || `https://via.placeholder.com/400x300?text=${encodeURIComponent(found.name)}`,
+            images: Array.isArray(found.images) && found.images.length ? found.images : (found.imageUrl ? [found.imageUrl] : [`https://via.placeholder.com/400x300?text=${encodeURIComponent(found.name)}`]),
             stock: found.stock || 0,
             specs: {
               cpu: found.specs?.cpu || '',
@@ -739,6 +762,29 @@ export class ProductDetailComponent implements OnInit {
               screen: found.specs?.screen || '',
             },
           };
+          // set selected image to first available (resolve idb tokens if present)
+          (async () => {
+            try {
+              const imgs = this.product?.images || [];
+              const resolved: string[] = [];
+              for (const it of imgs) {
+                if (typeof it === 'string' && it.startsWith('idb://')) {
+                  const id = Number(it.replace('idb://', ''));
+                  const data = await this.imageStore.get(id);
+                  if (data) {
+                    resolved.push(data);
+                    this.resolvedImages.update((m: Record<number, string>) => ({ ...m, [id]: data }));
+                  }
+                } else if (typeof it === 'string') {
+                  resolved.push(it);
+                }
+              }
+              if (resolved.length) this.product!.images = resolved;
+              this.selectedImage = (this.product!.images && this.product!.images[0]) || this.product!.image || null;
+            } catch (err) {
+              this.selectedImage = (this.product!.images && this.product!.images[0]) || this.product!.image || null;
+            }
+          })();
           this.productId = String(found.id);
           await this.loadComments();
         }
@@ -748,6 +794,15 @@ export class ProductDetailComponent implements OnInit {
 
   ngOnInit(): void {}
 
+  getDisplaySrc(img?: string | null) {
+    if (!img) return null;
+    if (typeof img === 'string' && img.startsWith('idb://')) {
+      const id = Number(String(img).replace('idb://',''));
+      return this.resolvedImages()[id] || img;
+    }
+    return img;
+  }
+
   get currentUser() {
     return this.auth.currentUser ? this.auth.currentUser() : null;
   }
@@ -755,6 +810,21 @@ export class ProductDetailComponent implements OnInit {
   async loadComments() {
     if (!this.productId) return;
     this.comments = await this.commentsSvc.getAll(this.productId);
+  }
+
+  selectImage(img: string) {
+    if (!img) return;
+    if (img.startsWith('idb://')) {
+      const id = Number(String(img).replace('idb://',''));
+      const r = this.resolvedImages()[id];
+      if (r) this.selectedImage = r;
+      else {
+        // attempt to fetch and set
+        this.imageStore.get(id).then(d => { if (d) { this.resolvedImages.update((m: Record<number, string>) => ({ ...m, [id]: d })); this.selectedImage = d; } }).catch(() => { this.selectedImage = img; });
+      }
+    } else {
+      this.selectedImage = img;
+    }
   }
 
   get commentsToShow() {
@@ -778,6 +848,26 @@ export class ProductDetailComponent implements OnInit {
       if (r > 0) map.set(Number(c.userId), true);
     }
     return map.size;
+  }
+
+  // Favorites helpers
+  isFav() {
+    if (!this.product) return false;
+    const pid = Number(this.productId || this.product.id);
+    return this.fav.isFavorite(pid);
+  }
+
+  toggleFav() {
+    if (!this.product) return;
+    const pid = Number(this.productId || this.product.id);
+    this.fav.toggle(pid);
+  }
+
+  // Navigate to search with product name/category
+  findSimilar() {
+    if (!this.product) return;
+    const q = encodeURIComponent(this.product.name || this.product.category || '');
+    try { window.location.href = `/search?q=${q}`; } catch { }
   }
 
   get averageRating() {
@@ -918,6 +1008,8 @@ export class ProductDetailComponent implements OnInit {
   setActiveTab(tab: string) {
     this.activeTab = tab;
   }
+
+  // simplified selectImage removed; use resolved-aware `selectImage` above
 
   increaseQty() {
     this.quantity++;
