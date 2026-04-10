@@ -99,7 +99,7 @@ import { formatVND } from '../../utils/format';
               </div>
 
               <div class="product-badge">
-                <img [src]="product.image" [alt]="product.name">
+                <img [src]="getDisplaySrc(product.image)" [alt]="product.name">
               </div>
             </div>
 
@@ -137,7 +137,7 @@ import { formatVND } from '../../utils/format';
         <div class="promo-speaker-wrap">
           <div class="promo-speaker-shadow"></div>
           <div class="promo-speaker">
-            <img *ngIf="promoProduct?.promoImage || promoProduct?.imageUrl" [src]="promoProduct?.promoImage || promoProduct?.imageUrl" class="w-full h-full object-cover" />
+            <img *ngIf="promoProduct?.promoImage || promoProduct?.imageUrl" [src]="getDisplaySrc(promoProduct?.promoImage || promoProduct?.imageUrl)" class="w-full h-full object-cover" />
             <div *ngIf="!promoProduct?.promoImage && !promoProduct?.imageUrl" class="speaker-logo">JBL</div>
           </div>
         </div>
@@ -175,7 +175,7 @@ import { formatVND } from '../../utils/format';
               </div>
 
               <div class="product-badge">
-                <img [src]="product.image" [alt]="product.name">
+                <img [src]="getDisplaySrc(product.image)" [alt]="product.name">
               </div>
             </div>
 
@@ -1050,6 +1050,8 @@ export class HomeComponent {
     setInterval(() => this.updateCountdown(), 1000);
     // periodically attempt to resolve idb:// tokens to data URLs
     setInterval(() => this.resolveAllTokens(), 2000);
+    // attempt an immediate resolution pass on load
+    this.resolveAllTokens();
   }
 
   promoProduct: any = null;
@@ -1152,6 +1154,15 @@ export class HomeComponent {
         }
       }
     }
+  }
+
+  getDisplaySrc(img?: string | null) {
+    if (!img) return null;
+    if (typeof img === 'string' && img.startsWith('idb://')) {
+      const id = Number(String(img).replace('idb://',''));
+      return this.resolvedImages()[id] || img;
+    }
+    return img;
   }
 
   browseCategories = computed(() => {

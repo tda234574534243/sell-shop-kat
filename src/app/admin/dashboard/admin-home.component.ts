@@ -8,26 +8,26 @@ import { StorageService } from '../../services/storage.service';
   imports: [CommonModule],
   template: `
     <div>
-      <div class="mb-4 text-2xl font-semibold text-slate-100">Dashboard</div>
+      <div class="mb-4 text-2xl font-semibold text-black">Dashboard</div>
       <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
-      <div class="xl:col-span-2 p-4 bg-slate-700 rounded text-white">
+      <div class="xl:col-span-2 p-4 bg-white rounded text-black shadow-sm border border-slate-200">
         <h3 class="text-lg font-semibold mb-3">Quick stats</h3>
         <div class="grid grid-cols-2 gap-3">
-          <div class="p-4 bg-slate-800 rounded">
-            <div class="text-sm text-slate-400">Users</div>
-            <div class="text-2xl font-bold mt-2">{{ storage.users().length }}</div>
+          <div class="p-4 bg-slate-50 rounded">
+            <div class="text-sm text-slate-600">Users</div>
+            <div class="text-2xl font-bold mt-2 text-black">{{ storage.users().length }}</div>
           </div>
-          <div class="p-4 bg-slate-800 rounded">
-            <div class="text-sm text-slate-400">Products</div>
-            <div class="text-2xl font-bold mt-2">{{ storage.products().length }}</div>
+          <div class="p-4 bg-slate-50 rounded">
+            <div class="text-sm text-slate-600">Products</div>
+            <div class="text-2xl font-bold mt-2 text-black">{{ storage.products().length }}</div>
           </div>
-          <div class="p-4 bg-slate-800 rounded">
-            <div class="text-sm text-slate-400">Orders</div>
-            <div class="text-2xl font-bold mt-2">{{ storage.orders().length }}</div>
+          <div class="p-4 bg-slate-50 rounded">
+            <div class="text-sm text-slate-600">Orders</div>
+            <div class="text-2xl font-bold mt-2 text-black">{{ storage.orders().length }}</div>
           </div>
-          <div class="p-4 bg-slate-800 rounded">
-            <div class="text-sm text-slate-400">Activity logs</div>
-            <div class="text-2xl font-bold mt-2">{{ storage.adminLogs().length }}</div>
+          <div class="p-4 bg-slate-50 rounded">
+            <div class="text-sm text-slate-600">Activity logs</div>
+            <div class="text-2xl font-bold mt-2 text-black">{{ storage.adminLogs().length }}</div>
           </div>
         </div>
       </div>
